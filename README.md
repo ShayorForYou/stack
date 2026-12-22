@@ -117,7 +117,7 @@ Stack asks for **no permissions**, not even internet access. It lists only apps 
 
 ## Download
 
-Get the latest APK from [Releases](../../releases/latest), about 1.5 MB. The `.aab` file next to it is for Google Play and can't be installed directly. Requires Android 8.0 or newer.
+Get the latest APK from [Releases](../../releases/latest), about 1.5 MB. Requires Android 8.0 or newer.
 
 ## Building
 
@@ -144,7 +144,7 @@ Releases are built by GitHub Actions when a version tag is pushed:
 2. Write the release notes in `.github/release-notes/<version>.md`.
 3. Commit and push to `main`, then tag and push the tag: `git tag 1.3.0 && git push origin 1.3.0`.
 
-The [workflow](.github/workflows/ci.yml) checks that the tag matches `versionName`, runs the unit tests and lint, builds a signed APK and an app bundle for Google Play, checks that neither is debug-signed, and publishes both with their SHA-256. Pushes to `main` and pull requests are tested, linted and built without publishing.
+The [workflow](.github/workflows/ci.yml) checks that the tag matches `versionName`, runs the unit tests and lint, builds a signed APK, checks that it isn't debug-signed, and publishes it with its SHA-256. Pushes to `main` and pull requests are tested, linted and built without publishing.
 
 Signing uses four repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
