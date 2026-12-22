@@ -5,13 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,11 +53,13 @@ import com.shayor.stack.data.AppReport
 import com.shayor.stack.data.Catalog
 import com.shayor.stack.data.Category
 import com.shayor.stack.data.Hit
-import com.shayor.stack.data.Module
 import com.shayor.stack.data.PackageSet
 import com.shayor.stack.data.Tech
+import com.shayor.stack.data.fromFile
+import com.shayor.stack.data.packageName
 import com.shayor.stack.ui.AppRow
 import com.shayor.stack.ui.Screen
+import com.shayor.stack.ui.UpdateRow
 import com.shayor.stack.ui.ago
 import com.shayor.stack.ui.androidName
 import com.shayor.stack.ui.bytes
@@ -72,66 +70,112 @@ import com.shayor.stack.ui.shared
 @Composable
 fun AppScreen(state: StackState, pkg: String, open: (Screen) -> Unit, back: () -> Unit) {
     // Hold on to the report, so uninstalling the app does not empty the page under the reader.
-    val latest = state.apps.find { it.pkg == pkg }
+    val latest = state.find(pkg)
     val app = remember(latest) { latest } ?: return Missing(back)
-    val context = LocalContext.current
     val intro = rememberIntro()
     val list = rememberLazyListState()
-    val groups = remember(app) {
-        app.hits.mapNotNull { hit -> Catalog[hit.id]?.let { it to hit } }.groupBy { it.first.category }.toSortedMap()
-    }
-    var modulesOpen by rememberSaveable { mutableStateOf(false) }
+    val update = remember(state.history, pkg) { state.history.firstOrNull { it.pkg == pkg } }
+    var updateOpen by rememberSaveable { mutableStateOf(false) }
+    // An opened file is most interesting next to the copy that is already installed.
+    val installed = if (app.fromFile) state.apps.find { it.pkg == app.packageName } else null
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app.label, back, Modifier.enter(intro, 0))
+    val bar = @Composable {
+        TopBar(app.label, back, Modifier.enter(intro, 0)) {
+            IconButton(Line.Compare, "Compare with another app") { open(Screen.Compare(pkg, installed?.pkg)) }
+        }
+    }
+    val changes = @Composable { modifier: Modifier ->
+        if (update != null) UpdateRow(
+            update, updateOpen, "What changed", modifier, openTech = { open(Screen.Technology(it)) }, toggle = { updateOpen = !updateOpen },
+        ) { Box(Modifier.size(38.dp).tile(Shapes.Tile, lift = 8.dp), Alignment.Center) { Glyph(Line.Up, size = 17.dp) } }
+    }
+    val libraries = libraries(app, intro, open)
+    if (LocalWide.current) TwoPanes(
+        bar,
+        left = {
+            Column(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(18.dp)) {
+                Head(app, intro)
+                AppActions(app, installed, open, Modifier.enter(intro, 4))
+                Facts(app, Modifier.enter(intro, 5))
+                changes(Modifier.enter(intro, 6))
+            }
+        },
+        right = {
+            TitledPanel(Modifier.fillMaxSize().padding(end = 14.dp).enter(intro, 3, 40.dp), pill = { Pill("Libraries", strong = "${app.libraryCount}") }) {
+                Box(Modifier.fillMaxSize().padding(top = 15.dp).fadeEdges(top = 14.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), content = libraries)
+                }
+            }
+        },
+    ) else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        bar()
         LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp).fadeEdges(top = 10.dp).panelBehind(list, "panel"), list,
+            Modifier.fillMaxSize().padding(horizontal = 14.dp).fadeEdges(top = 10.dp).panelBehind(list, "panel", if (update == null) 3 else 4), list,
             PaddingValues(top = 10.dp, bottom = 20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         ) {
             item("head") { Head(app, intro) }
-            item("actions") {
-                Row(Modifier.fillMaxWidth().padding(top = 20.dp).enter(intro, 4), Arrangement.spacedBy(8.dp)) {
-                    Action(Line.Open, "Open", Modifier.weight(1f)) { context.launchApp(app.pkg) }
-                    Box(
-                        Modifier.size(66.dp).pressable(Shapes.Card, depth = 0.9f) { context.shareReport(app) }.tile(Shapes.Card)
-                            .semantics { contentDescription = "Share report" },
-                        Alignment.Center,
-                    ) { Glyph(Line.Share, size = 20.dp) }
-                    Action(Line.Info, "App info", Modifier.weight(1f)) { context.appInfo(app.pkg) }
-                }
-            }
+            item("actions") { AppActions(app, installed, open, Modifier.padding(top = 20.dp).enter(intro, 4)) }
             item("facts") { Facts(app, Modifier.padding(top = 20.dp).enter(intro, 5)) }
+            if (update != null) item("changes") { changes(Modifier.padding(top = 18.dp).enter(intro, 6)) }
             item("panel") {
                 Box(Modifier.fillMaxWidth().padding(top = 20.dp).enter(intro, 6), Alignment.Center) {
                     Pill("Libraries", strong = "${app.libraryCount}")
                 }
             }
-            var index = 7
-            groups.forEach { (category, entries) ->
-                val at = index++
-                item("group-$category") { GroupTitle(category.label, Modifier.enter(intro, at)) }
-                entries.forEachIndexed { i, (tech, hit) ->
-                    item("tech-${tech.id}") { HitRow(tech, hit, Modifier.enter(intro, at + i)) { open(Screen.Technology(tech.id)) } }
-                }
-                if (category == Category.Framework) app.packages?.let { set ->
-                    item("packages") { PackagesRow(set, Modifier.enter(intro, at + 1)) { open(Screen.Packages(app.pkg)) } }
-                }
-            }
-            if (app.hits.isEmpty()) item("none") { EmptyNote("No known libraries", "This app is plain Android, or its code is fully obfuscated.") }
-            if (app.modules.isNotEmpty()) item("modules") {
-                Modules(app.modules, modulesOpen, Modifier.enter(intro, 11)) { modulesOpen = !modulesOpen }
-            }
+            libraries()
             item("end") { Spacer(Modifier.height(12.dp)) }
         }
     }
 }
 
+@Composable
+private fun AppActions(app: AppReport, installed: AppReport?, open: (Screen) -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (app.fromFile) Action(Line.Compare, "Compare", Modifier.weight(1f)) { open(Screen.Compare(app.pkg, installed?.pkg)) }
+        else Action(Line.Open, "Open", Modifier.weight(1f)) { context.launchApp(app.pkg) }
+        Box(
+            Modifier.size(66.dp).pressable(Shapes.Card, depth = 0.9f) { context.shareReport(app) }.tile(Shapes.Card)
+                .semantics { contentDescription = "Share report" },
+            Alignment.Center,
+        ) { Glyph(Line.Share, size = 20.dp) }
+        if (!app.fromFile) Action(Line.Info, "App info", Modifier.weight(1f)) { context.appInfo(app.pkg) }
+        else if (installed != null) Action(Line.Grid, "Installed copy", Modifier.weight(1f)) { open(Screen.App(installed.pkg)) }
+    }
+}
+
+/** Everything inside the app, grouped by what it is for. */
+@Composable
+private fun libraries(app: AppReport, intro: Intro, open: (Screen) -> Unit): LazyListScope.() -> Unit {
+    val groups = remember(app) {
+        app.hits.mapNotNull { hit -> Catalog[hit.id]?.let { it to hit } }.groupBy { it.first.category }.toSortedMap()
+    }
+    return {
+        var index = 7
+        groups.forEach { (category, entries) ->
+            val at = index++
+            item("group-$category") { GroupTitle(category.label, Modifier.enter(intro, at)) }
+            entries.forEachIndexed { i, (tech, hit) ->
+                item("tech-${tech.id}") { HitRow(tech, hit, Modifier.enter(intro, at + i)) { open(Screen.Technology(tech.id)) } }
+            }
+            if (category == Category.Framework) app.packages?.let { set ->
+                item("packages") { PackagesRow(set, Modifier.enter(intro, at + 1)) { open(Screen.Packages(app.pkg)) } }
+            }
+        }
+        if (app.hits.isEmpty()) item("none") { EmptyNote("No known libraries", "This app is plain Android, or its code is fully obfuscated.") }
+        app.moduleSet?.let { set ->
+            item("modules-title") { GroupTitle("Everything with a version", Modifier.enter(intro, 11)) }
+            item("modules") { PackagesRow(set, Modifier.enter(intro, 11)) { open(Screen.Packages(app.pkg, modules = true)) } }
+        }
+    }
+}
+
 /** Draws one glass panel behind every item from [firstKey] on, without nesting the rows in a non-lazy parent. */
-private fun Modifier.panelBehind(list: LazyListState, firstKey: String) = drawBehind {
+private fun Modifier.panelBehind(list: LazyListState, firstKey: String, firstIndex: Int) = drawBehind {
     val items = list.layoutInfo.visibleItemsInfo
     val last = items.lastOrNull() ?: return@drawBehind
     val first = items.firstOrNull { it.key == firstKey }
-    if (first == null && items.none { it.index > PANEL_INDEX }) return@drawBehind
+    if (first == null && items.none { it.index > firstIndex }) return@drawBehind
     val origin = -list.layoutInfo.viewportStartOffset
     // The pill sits across the edge: 20dp gap plus half the pill.
     val top = first?.let { origin + it.offset + 35.dp.toPx() } ?: -60.dp.toPx()
@@ -146,11 +190,9 @@ private fun Modifier.panelBehind(list: LazyListState, firstKey: String) = drawBe
     }
 }
 
-private const val PANEL_INDEX = 3
-
 @Composable
 private fun Head(app: AppReport, intro: Intro) {
-    val slices = remember(app) {
+    val slices = remember(app, Tone.dark) {
         listOf(
             Slice("Code", app.size.code, Tone.Ink),
             Slice("Native", app.size.native, Tone.Blue),
@@ -196,14 +238,14 @@ private fun Facts(app: AppReport, modifier: Modifier) {
         else -> "32-bit"
     }
     val facts = listOfNotNull(
-        "Runs from" to "Android ${androidName(app.minSdk)}",
-        "Built for" to "Android ${androidName(app.targetSdk)}",
+        ("Runs from" to "Android ${androidName(app.minSdk)}").takeIf { app.minSdk > 0 },
+        ("Built for" to "Android ${androidName(app.targetSdk)}").takeIf { app.targetSdk > 0 },
         "Processor" to abi,
         app.buildTool?.let { "Gradle plugin" to it.take(10) },
     )
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         facts.forEach { (name, value) ->
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Label(name, style = Type.Meta, color = Tone.Muted)
                 Label(value, style = Type.Meta.copy(fontSize = Type.Body.fontSize * 0.92f))
             }
@@ -238,42 +280,13 @@ private fun PackagesRow(set: PackageSet, modifier: Modifier, onClick: () -> Unit
             .height(54.dp).glass(Shapes.Row, 0.9f).padding(start = 9.dp, end = 11.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).tile(Shapes.Tile, Tone.Gold, 8.dp), Alignment.Center) { Glyph(Line.Box, size = 17.dp) }
+        Box(Modifier.size(36.dp).tile(Shapes.Tile, Tone.Gold, 8.dp), Alignment.Center) { Glyph(Line.Box, size = 17.dp, color = Tone.OnGold) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
             Label(set.kind.label, style = Type.Body)
             Label(if (set.versioned > 0) "${set.versioned} with exact versions" else "Names only", style = Type.Meta, color = Tone.Muted)
         }
         Label("${set.items.size}", style = Type.Title)
         Glyph(Line.Down, Modifier.graphicsLayer { rotationZ = -90f }, 14.dp, Tone.Muted)
-    }
-}
-
-@Composable
-private fun Modules(modules: List<Module>, expanded: Boolean, modifier: Modifier, toggle: () -> Unit) {
-    val turn = animateFloatAsState(if (expanded) 180f else 0f, Motion.soft(), label = "turn")
-    Column(modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp).fillMaxWidth().glass(Shapes.Row, 0.9f)) {
-        Row(
-            Modifier.fillMaxWidth().pressable(Shapes.Row, if (expanded) "Collapse" else "Expand", onClick = toggle).height(50.dp).padding(horizontal = 15.dp),
-            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-        ) {
-            Label("Exact module versions", style = Type.Body)
-            Label("${modules.size}", Modifier.weight(1f), Type.Meta, Tone.Muted)
-            Glyph(Line.Down, Modifier.graphicsLayer { rotationZ = turn.value }, 16.dp, Tone.Muted)
-        }
-        AnimatedVisibility(
-            expanded,
-            enter = expandVertically(tween(420, easing = Motion.Out)) + fadeIn(tween(300, 80)),
-            exit = shrinkVertically(tween(300, easing = Motion.InOut)) + fadeOut(tween(160)),
-        ) {
-            Column(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
-                modules.forEach {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
-                        Label(it.name.substringAfter('_'), Modifier.weight(1f), Type.Meta, Tone.Muted)
-                        Label(it.version, style = Type.Meta)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -288,32 +301,36 @@ fun TechScreen(state: StackState, id: String, open: (Screen) -> Unit, back: () -
     }
     val built = tech.category == Category.Framework && primary.isNotEmpty()
     val intro = rememberIntro()
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(tech.name, back, Modifier.enter(intro, 0))
+    val list: LazyListScope.() -> Unit = {
+        itemsIndexed(apps, key = { _, app -> app.pkg }) { i, app ->
+            val version = app.hits.find { it.id == id }?.version
+            AppRow(
+                app, Modifier.enter(intro, 5 + i),
+                value = version ?: "${app.libraryCount}", unit = if (version == null) libs(app) else null,
+            ) { open(Screen.App(app.pkg)) }
+        }
+        if (apps.isEmpty()) item { EmptyNote("Not on this phone", "No installed app contains it.") }
+    }
+    val bar = @Composable { TopBar(tech.name, back, Modifier.enter(intro, 0)) }
+    val pill = @Composable { Pill(if (built) "Built with it" else "Found in") }
+    val head = @Composable {
         Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.shared("tech-$id")) { TechTile(tech, size = 68.dp) }
             Label(tech.blurb, Modifier.padding(top = 14.dp).enter(intro, 1), Type.Meta, Tone.Muted, TextAlign.Center, maxLines = 2)
-            RollingNumber(apps.size, Modifier.padding(top = 4.dp).enter(intro, 1))
-            GoldChip("${share(apps.size, state.apps.size)} of your apps", Modifier.enter(intro, 2))
+            Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                RollingNumber(apps.size, Modifier.padding(top = 4.dp).enter(intro, 1).semantics { contentDescription = if (apps.size == 1) "1 app" else "${apps.size} apps" })
+                GoldChip("${share(apps.size, state.apps.size)} of your apps", Modifier.enter(intro, 2))
+            }
             TickGauge(apps.size.toFloat() / state.apps.size.coerceAtLeast(1), Modifier.padding(top = 14.dp).enter(intro, 3))
         }
+    }
+    if (LocalWide.current) TwoPanes(bar, left = { head() }, right = {
+        ListPanel(Modifier.fillMaxSize().padding(end = 14.dp).enter(intro, 4, 40.dp), pill, items = list)
+    }) else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        bar()
+        head()
         Spacer(Modifier.height(14.dp))
-        TitledPanel(Modifier.weight(1f).padding(horizontal = 14.dp).enter(intro, 4, 40.dp), pill = { Pill(if (built) "Built with it" else "Found in") }) {
-            Box(Modifier.fillMaxSize().padding(top = 15.dp).fadeEdges(top = 14.dp)) {
-                LazyColumn(
-                    contentPadding = PaddingValues(12.dp, 14.dp, 12.dp, 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(apps, key = { _, app -> app.pkg }) { i, app ->
-                        val version = app.hits.find { it.id == id }?.version
-                        AppRow(
-                            app, Modifier.enter(intro, 5 + i),
-                            value = version ?: "${app.libraryCount}", unit = if (version == null) libs(app) else null,
-                        ) { open(Screen.App(app.pkg)) }
-                    }
-                }
-            }
-        }
+        ListPanel(Modifier.weight(1f).padding(horizontal = 14.dp).enter(intro, 4, 40.dp), pill, items = list)
     }
 }
 

@@ -121,7 +121,7 @@ fun MiniTrend(buckets: List<Bucket>, modifier: Modifier = Modifier) {
 }
 
 /**
- * Updates over time. White bars show when inside each step updates arrived; the lines split them into native
+ * Updates over time. Pale bars show when inside each step updates arrived; the lines split them into native
  * and cross-platform. Drag or tap to move the marker; the labels below are selectable too.
  */
 @Composable
@@ -139,7 +139,7 @@ fun TrendChart(buckets: List<Bucket>, selected: Int, onSelect: (Int) -> Unit, mo
         }
     }
     val bucket = buckets[selected]
-    val tip = remember(bucket) { measurer.measure(if (bucket.total == 1) "1 update" else "${bucket.total} updates", Type.Meta.copy(color = Color.White)) }
+    val tip = remember(bucket) { measurer.measure(if (bucket.total == 1) "1 update" else "${bucket.total} updates", Type.Meta) }
 
     Column(modifier) {
         Canvas(
@@ -166,7 +166,7 @@ fun TrendChart(buckets: List<Bucket>, selected: Int, onSelect: (Int) -> Unit, mo
                 // Bars grow outwards from the left as the reveal passes them.
                 val grown = Motion.Out.transform(((reveal.value * 1.5f - i.toFloat() / slots) / 0.5f).coerceIn(0f, 1f))
                 val h = (5.dp.toPx() + (bottom - barTop - 5.dp.toPx()) * morph[count * 2 + i].coerceAtLeast(0f)) * grown
-                drawRoundRect(Color.White.copy(alpha = 0.9f), Offset((i + 0.5f) * step - bar / 2, bottom - h), Size(bar, h), CornerRadius(bar / 2))
+                drawRoundRect(Tone.Bar, Offset((i + 0.5f) * step - bar / 2, bottom - h), Size(bar, h), CornerRadius(bar / 2))
             }
             val lineBottom = bottom - 8.dp.toPx()
             trend(morph, 0, count, lineTop, lineBottom, Tone.Blue, 2.dp, reveal.value)
@@ -183,7 +183,7 @@ fun TrendChart(buckets: List<Bucket>, selected: Int, onSelect: (Int) -> Unit, mo
                 fun value(offset: Int) = morph[offset + a] + (morph[offset + b] - morph[offset + a]) * (at - a)
                 val high = lineBottom - (lineBottom - lineTop) * max(value(0), value(count))
                 drawLine(Tone.Ink, Offset(x, bottom), Offset(x, bottom - (bottom - high) * show), 1.5.dp.toPx(), StrokeCap.Round)
-                drawCircle(Color.White, 5.dp.toPx() * show, Offset(x, high))
+                drawCircle(Tone.OnInk, 5.dp.toPx() * show, Offset(x, high))
                 drawCircle(Tone.Ink, 3.5.dp.toPx() * show, Offset(x, high))
 
                 val w = tip.size.width + 20.dp.toPx()
@@ -191,7 +191,7 @@ fun TrendChart(buckets: List<Bucket>, selected: Int, onSelect: (Int) -> Unit, mo
                 val left = (x - w / 2).coerceIn(8.dp.toPx(), size.width - w - 8.dp.toPx())
                 val top = high - h - 12.dp.toPx()
                 drawRoundRect(Tone.Ink, Offset(left, top), Size(w, h), CornerRadius(8.dp.toPx()), alpha = show)
-                drawText(tip, topLeft = Offset(left + 10.dp.toPx(), top + (h - tip.size.height) / 2), alpha = show)
+                drawText(tip, Tone.OnInk, topLeft = Offset(left + 10.dp.toPx(), top + (h - tip.size.height) / 2), alpha = show)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -226,7 +226,7 @@ fun PartsRing(slices: List<Slice>, focus: Int?, modifier: Modifier = Modifier, c
             val total = slices.sumOf { it.value }.toFloat()
             val inset = 9.dp.toPx()
             val box = Size(size.width - inset * 2, size.height - inset * 2)
-            drawCircle(Color.White.copy(alpha = 0.55f), box.width / 2, style = Stroke(1.dp.toPx()))
+            drawCircle(Tone.Track, box.width / 2, style = Stroke(1.dp.toPx()))
             if (total <= 0f) return@Canvas
             val present = slices.indices.filter { slices[it].value > 0 }
             val base = 6.dp.toPx()
@@ -263,7 +263,7 @@ fun TickGauge(fraction: Float, modifier: Modifier = Modifier) {
             val crest = sin(passed * Math.PI).toFloat()
             val on = i < lit
             val h = (if (on) 20.dp.toPx() else 12.dp.toPx()) + crest * 14.dp.toPx()
-            val color = if (on) androidx.compose.ui.graphics.lerp(Color.White, Tone.GoldLine, passed) else Color.White
+            val color = if (on) androidx.compose.ui.graphics.lerp(Tone.Bar, Tone.GoldLine, passed) else Tone.Bar
             drawRoundRect(color, Offset(i * step + (step - width) / 2, (size.height - h) / 2), Size(width, h), CornerRadius(width / 2))
         }
     }

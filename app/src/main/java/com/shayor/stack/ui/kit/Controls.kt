@@ -109,8 +109,8 @@ fun Mark(busy: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp) {
         }
         val fold = Path().apply { moveTo(13 * u, 0f); lineTo(22 * u, 4.8f * u); lineTo(31 * u, 0f) }
         val stroke = Stroke(1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        translate2(0f, lift(0)) { drawPath(sheet, Color.White) }
-        translate2(0f, 21.8f * u + lift(1)) { drawPath(fold, Color.White, style = stroke) }
+        translate2(0f, lift(0)) { drawPath(sheet, Tone.OnInk) }
+        translate2(0f, 21.8f * u + lift(1)) { drawPath(fold, Tone.OnInk, style = stroke) }
         translate2(0f, 26.4f * u + lift(2)) { drawPath(fold, Tone.Gold, style = stroke) }
     }
 }
@@ -181,7 +181,7 @@ fun SearchBar(field: TextFieldState, hints: List<String>, autoFocus: Boolean, mo
                     field,
                     Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }
                         .semantics { contentDescription = hints.first() },
-                    lineLimits = TextFieldLineLimits.SingleLine, textStyle = Type.Body, cursorBrush = SolidColor(Tone.Ink),
+                    lineLimits = TextFieldLineLimits.SingleLine, textStyle = Type.Body.copy(color = Tone.Ink), cursorBrush = SolidColor(Tone.Ink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                     onKeyboardAction = { focus.clearFocus() },
                 )
@@ -197,9 +197,9 @@ fun SearchBar(field: TextFieldState, hints: List<String>, autoFocus: Boolean, mo
 
 @Composable
 fun FilterChip(text: String, count: Int?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (selected) Tone.Ink else Color.White.copy(alpha = 0.45f), tween(260), label = "fill")
-    val ink by animateColorAsState(if (selected) Color.White else Tone.Ink, tween(260), label = "ink")
-    val sub by animateColorAsState(if (selected) Tone.Gold else Tone.Muted, tween(260), label = "sub")
+    val fill by animateColorAsState(if (selected) Tone.Ink else Tone.Chip, tween(260), label = "fill")
+    val ink by animateColorAsState(if (selected) Tone.OnInk else Tone.Ink, tween(260), label = "ink")
+    val sub by animateColorAsState(if (selected) (if (Tone.dark) Tone.OnInk else Tone.Gold) else Tone.Muted, tween(260), label = "sub")
     // The visible chip is 32dp; the touch target is the full 44dp.
     Box(modifier.pressable(Shapes.Pill, role = Role.Tab, depth = 0.94f, onClick = onClick).semantics { this.selected = selected }.height(44.dp), Alignment.Center) {
         Row(
@@ -241,7 +241,7 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
     }
 }
 
-/** Glass panel with a white pill sitting across its top edge. */
+/** Glass panel with a pill sitting across its top edge. */
 @Composable
 fun TitledPanel(modifier: Modifier = Modifier, pill: @Composable () -> Unit, content: @Composable BoxScope.() -> Unit) {
     Box(modifier) {
@@ -255,7 +255,7 @@ val PILL = 30.dp
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, strong: String? = null) {
     Row(
-        modifier.height(PILL).tile(Shapes.Pill).padding(horizontal = 16.dp),
+        modifier.semantics(mergeDescendants = true) { heading() }.height(PILL).tile(Shapes.Pill).padding(horizontal = 16.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
         Label(text, style = Type.Meta, color = if (strong == null) Tone.Ink else Tone.Muted)
@@ -286,7 +286,7 @@ fun RollingLabel(text: String, style: TextStyle, color: Color = Tone.Ink, modifi
 @Composable
 fun GoldChip(text: String, modifier: Modifier = Modifier) {
     Box(modifier.height(24.dp).pillBackground(Shapes.Chip) { Tone.Gold }.padding(horizontal = 9.dp), Alignment.Center) {
-        RollingLabel(text, Type.Body.copy(fontSize = Type.Meta.fontSize * 1.1f))
+        RollingLabel(text, Type.Body.copy(fontSize = Type.Meta.fontSize * 1.1f), Tone.OnGold)
     }
 }
 
@@ -323,7 +323,7 @@ private fun Digit(digit: Int, place: Int, style: TextStyle) {
         for (i in glyphs.indices) {
             val away = i - v
             if (abs(away) < 1f) drawText(
-                glyphs[i], topLeft = Offset((size.width - glyphs[i].size.width) / 2, away * height * 0.8f),
+                glyphs[i], Tone.Ink, topLeft = Offset((size.width - glyphs[i].size.width) / 2, away * height * 0.8f),
                 alpha = (1f - abs(away) * 1.15f).coerceIn(0f, 1f),
             )
         }

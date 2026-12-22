@@ -4,6 +4,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -26,17 +29,67 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.shayor.stack.R
 
+/** Every colour in the app by its role. [glass], [rim] and [base] are gradients from top left to bottom right. */
+private class Palette(
+    val ink: Color, val onInk: Color, val muted: Color, val faint: Color, val hair: Color,
+    val gold: Color, val goldLine: Color, val goldText: Color, val blue: Color, val blueText: Color, val mist: Color,
+    val tile: Color, val chip: Color, val bar: Color, val track: Color, val shade: Color, val tileShadow: Float, val liftShadow: Float,
+    val glass: List<Float>, val rim: List<Float>, val base: List<Color>, val glowBlue: Color, val glowGold: Color, val glowWhite: Color,
+)
+
+private val Day = Palette(
+    ink = Color(0xFF0B0B0D), onInk = Color.White, muted = Color(0xFF5C626B), faint = Color(0xFF7B828C), hair = Color(0x140B0B0D),
+    gold = Color(0xFFEDBE68), goldLine = Color(0xFFD9982A), goldText = Color(0xFF85590C), blue = Color(0xFF5B8BCB), blueText = Color(0xFF3A66A0),
+    mist = Color(0xFFB9C3D0), tile = Color.White, chip = Color.White.copy(alpha = 0.45f), bar = Color.White.copy(alpha = 0.9f),
+    track = Color.White.copy(alpha = 0.55f), shade = Color(0xFF3B4A5E), tileShadow = 0.10f, liftShadow = 0.20f,
+    glass = listOf(0.50f, 0.34f, 0.22f), rim = listOf(0.95f, 0.35f, 0.70f),
+    base = listOf(Color(0xFFD5DEE8), Color(0xFFE6E8EB), Color(0xFFDFDDD5)),
+    glowBlue = Color(0xFF9DBFE6), glowGold = Color(0xD9D3A02F), glowWhite = Color(0xE6FFFFFF),
+)
+
+/** The same room after dark: the lights stay where they are and are turned down. */
+private val Night = Palette(
+    ink = Color(0xFFF1F3F6), onInk = Color(0xFF11161E), muted = Color(0xFFA6AEBA), faint = Color(0xFF89929F), hair = Color(0x1FFFFFFF),
+    gold = Color(0xFFE5B65F), goldLine = Color(0xFFC98A20), goldText = Color(0xFFE9BE70), blue = Color(0xFF5B8BCB), blueText = Color(0xFF93B8EA),
+    mist = Color(0xFF5D6979), tile = Color(0xFF29313C), chip = Color.White.copy(alpha = 0.09f), bar = Color.White.copy(alpha = 0.26f),
+    track = Color.White.copy(alpha = 0.12f), shade = Color.Black, tileShadow = 0.28f, liftShadow = 0.45f,
+    glass = listOf(0.115f, 0.075f, 0.05f), rim = listOf(0.26f, 0.07f, 0.15f),
+    base = listOf(Color(0xFF0D131C), Color(0xFF12161D), Color(0xFF16140F)),
+    glowBlue = Color(0xCC274A78), glowGold = Color(0x8C7A5310), glowWhite = Color(0x1F9FB4D0),
+)
+
+/** Reading a colour while drawing is enough to follow a theme change; only remembered colours need [dark] as a key. */
 object Tone {
-    val Ink = Color(0xFF0B0B0D)
-    val Muted = Color(0xFF5C626B)
-    val Faint = Color(0xFF7B828C)
-    val Hair = Color(0x140B0B0D)
-    val Gold = Color(0xFFEDBE68)
-    val GoldLine = Color(0xFFD9982A)
-    val GoldText = Color(0xFF85590C)
-    val Blue = Color(0xFF5B8BCB)
-    val BlueText = Color(0xFF3A66A0)
-    val Mist = Color(0xFFB9C3D0)
+    var dark by mutableStateOf(false)
+    private val now get() = if (dark) Night else Day
+
+    val Ink get() = now.ink
+    /** Text and icons on top of [Ink]. */
+    val OnInk get() = now.onInk
+    val Muted get() = now.muted
+    val Faint get() = now.faint
+    val Hair get() = now.hair
+    val Gold get() = now.gold
+    /** Text and icons on top of [Gold], which stays light in both themes. */
+    val OnGold = Color(0xFF0B0B0D)
+    val GoldLine get() = now.goldLine
+    val GoldText get() = now.goldText
+    val Blue get() = now.blue
+    val BlueText get() = now.blueText
+    val Mist get() = now.mist
+    val Tile get() = now.tile
+    val Chip get() = now.chip
+    val Bar get() = now.bar
+    val Track get() = now.track
+    internal val Shade get() = now.shade
+    internal val TileShadow get() = now.tileShadow
+    internal val LiftShadow get() = now.liftShadow
+    internal val Glass get() = now.glass
+    internal val Rim get() = now.rim
+    internal val Base get() = now.base
+    internal val GlowBlue get() = now.glowBlue
+    internal val GlowGold get() = now.glowGold
+    internal val GlowWhite get() = now.glowWhite
 }
 
 private fun outfit(weight: Int) =
@@ -51,9 +104,9 @@ private fun type(size: Float, weight: Int = 400, tracking: Float = 0f, line: Flo
     letterSpacing = tracking.em,
     lineHeight = line.em,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    color = Tone.Ink,
 )
 
+/** Sizes and weights only. Colour is added where the text is drawn, so it can follow the theme. */
 object Type {
     val Hero = type(50f, 400, -0.035f, 1.1f)
     val Large = type(17f, 400, -0.01f)
@@ -103,6 +156,7 @@ object Shapes {
     val Tile = Squircle(14.dp)
     val Pill = Squircle(100.dp)
     val Chip = Squircle(7.dp)
+    val Snippet = Squircle(11.dp)
 }
 
 @Composable

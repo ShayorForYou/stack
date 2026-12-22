@@ -10,7 +10,11 @@ sealed interface Screen {
     data object Libraries : Screen
     data object Activity : Screen
     data class App(val pkg: String) : Screen
-    data class Packages(val pkg: String) : Screen
+    /** [modules] shows the Java library markers instead of the framework's own packages. */
+    data class Packages(val pkg: String, val modules: Boolean = false) : Screen
+    data class Compare(val first: String, val second: String? = null) : Screen
+    /** An APK file on its way in. */
+    data object File : Screen
     data class Technology(val id: String) : Screen
 }
 
@@ -28,6 +32,11 @@ class Navigator {
     fun open(screen: Screen) {
         if (top.screen == screen) return // a double tap must not stack the same screen twice
         stack = stack + Destination(screen, stack.size, nextKey++)
+    }
+
+    /** Puts [screen] where the top one is, so going back skips the one it replaces. */
+    fun replace(screen: Screen) {
+        stack = stack.dropLast(1) + Destination(screen, top.depth, nextKey++)
     }
 
     fun back() {

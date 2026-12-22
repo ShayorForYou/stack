@@ -17,14 +17,15 @@ See what the apps on your Android phone are made of. Stack reads each installed 
 
 <p align="center">
   <img src="docs/images/store/01-home.png" width="190" alt="Your phone, decoded: the home screen with the number of apps analysed, top frameworks and recent updates" />
-  <img src="docs/images/store/02-apps.png" width="190" alt="Every app, sorted: the app list with search and framework filters" />
-  <img src="docs/images/store/03-app.png" width="190" alt="Look inside an app: Firefox's page with its size ring, Android versions and libraries" />
-  <img src="docs/images/store/04-packages.png" width="190" alt="Down to the package: the .NET assemblies in Keepass2Android with their exact versions" />
+  <img src="docs/images/store/02-app.png" width="190" alt="Look inside an app: Firefox's page with its size ring, Android versions and libraries" />
+  <img src="docs/images/store/03-packages.png" width="190" alt="Down to the package: a module opened in the list, with its Maven coordinates, a copy button and a link" />
+  <img src="docs/images/store/04-changes.png" width="190" alt="What did it change: the seven libraries that moved when Clock You went from 11.0 to 13.0" />
 </p>
 <p align="center">
-  <img src="docs/images/store/05-updates.png" width="190" alt="See what's moving: a chart of native and cross-platform app updates by week" />
-  <img src="docs/images/store/06-libraries.png" width="190" alt="The libraries you carry: libraries ranked by how many apps use them" />
-  <img src="docs/images/store/07-library.png" width="190" alt="Who uses what: every app that includes Coroutines, with its version" />
+  <img src="docs/images/store/05-updates.png" width="190" alt="See what's moving: a chart of native and cross-platform app updates by day, and what they changed" />
+  <img src="docs/images/store/06-compare.png" width="190" alt="Side by side: Clock You and Calendar compared by size and shared libraries" />
+  <img src="docs/images/store/07-libraries.png" width="190" alt="The libraries you carry: libraries ranked by how many apps use them" />
+  <img src="docs/images/store/08-dark.png" width="190" alt="Easy at night: the home screen in the dark theme" />
 </p>
 
 ## Features
@@ -39,16 +40,25 @@ See what the apps on your Android phone are made of. Stack reads each installed 
 - An animated ring of what takes up space: code, native libraries, assets and resources.
 - The Android versions it runs from and was built for, its processor type and its Gradle plugin version.
 - Its Dart, npm, Cordova, Capacitor, .NET or Unity packages, in a searchable list.
+- Tap a package and its row unfolds, ready to copy its name and version, copy its link, or open its page on pub.dev, npm, NuGet or Maven.
+- What each update changed: libraries added, removed, or moved to another version. Stack compares with what it saw last time, so this starts with the first update after you install it.
 - A text report you can share.
+
+**Beyond one app**
+- Open an APK file, or a split `.apks` / `.xapk` bundle, without installing it. Stack also appears under "Open with" and "Share".
+- Compare two apps, or a file with the installed version: sizes, and what they share or don't.
+- Export everything as CSV or JSON.
 
 **Your phone as a whole**
 - App updates by day, week or month, split into native and cross-platform. Drag across the chart to read it.
 - Every framework and library ranked by how many of your apps use it. Tap one to see which.
-- Search by app or package name, filter by framework, and sort by date, name, library count or size.
+- Search by app name, or by a library or package inside the app. Filter by framework, and sort by date, name, library count or size.
 
 **Design**
 - Every control is custom, from the back button to the charts. No Material components.
 - Icons fly between screens, numbers roll, and the light behind the app moves as you navigate. A back swipe can be previewed and cancelled.
+- Light, dark and automatic themes. It starts light; automatic follows the system.
+- Two columns in landscape and on wide screens. Works with TalkBack and larger text.
 - Results are saved, so only new and updated apps are read again. The scan button reads everything afresh.
 
 ## Packages, by framework
@@ -97,7 +107,7 @@ A version is shown only when the app ties it to that package by name. Stack neve
 
 ## Privacy
 
-Stack asks for **no permissions**, not even internet access. It lists only apps with a launcher icon, which lets it work without Android's "see all apps" permission.
+Stack asks for **no permissions**, not even internet access. It lists only apps with a launcher icon, which lets it work without Android's "see all apps" permission. A link opens in your browser only when you tap it. The full text is in [PRIVACY.md](PRIVACY.md).
 
 ## What it can miss
 
@@ -107,7 +117,7 @@ Stack asks for **no permissions**, not even internet access. It lists only apps 
 
 ## Download
 
-Get the latest APK from [Releases](../../releases/latest), about 1.4 MB. Requires Android 8.0 or newer.
+Get the latest APK from [Releases](../../releases/latest), about 1.5 MB. The `.aab` file next to it is for Google Play and can't be installed directly. Requires Android 8.0 or newer.
 
 ## Building
 
@@ -120,7 +130,7 @@ Open the project in Android Studio, or run:
 
 | Where in `app/src/main/java/com/shayor/stack` | What |
 |---|---|
-| `data/` | The analyzer, the list of installed apps and the saved results |
+| `data/` | The analyzer, installed apps and APK files, saved results, update history, comparison and export |
 | `ui/kit/` | The custom design system: surfaces, controls, charts and icons |
 | `ui/screens/` | The screens |
 
@@ -132,9 +142,9 @@ Releases are built by GitHub Actions when a version tag is pushed:
 
 1. Set `versionName` (and bump `versionCode`) in [`app/build.gradle.kts`](app/build.gradle.kts).
 2. Write the release notes in `.github/release-notes/<version>.md`.
-3. Commit and push to `main`, then tag and push the tag: `git tag 1.1.0 && git push origin 1.1.0`.
+3. Commit and push to `main`, then tag and push the tag: `git tag 1.3.0 && git push origin 1.3.0`.
 
-The [workflow](.github/workflows/ci.yml) checks that the tag matches `versionName`, runs the unit tests and lint, builds a signed APK, checks that it isn't debug-signed, and publishes it with its SHA-256. Pushes to `main` and pull requests are tested, linted and built without publishing.
+The [workflow](.github/workflows/ci.yml) checks that the tag matches `versionName`, runs the unit tests and lint, builds a signed APK and an app bundle for Google Play, checks that neither is debug-signed, and publishes both with their SHA-256. Pushes to `main` and pull requests are tested, linted and built without publishing.
 
 Signing uses four repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 

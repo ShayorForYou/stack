@@ -13,6 +13,8 @@ enum class PackageKind(val framework: String, val label: String, val note: Strin
     Capacitor("capacitor", "Capacitor plugins", "Capacitor lists its plugins without versions."),
     NuGet("maui", ".NET assemblies", "Some assemblies do not carry a usable version."),
     Unity("unity", "Unity assemblies", "Unity lists its assemblies without versions."),
+    /** Version markers of Java libraries. They come from the build itself, so no framework owns them. */
+    Maven("", "Modules", "These modules do not record their versions."),
 }
 
 data class Package(val name: String, val version: String?)

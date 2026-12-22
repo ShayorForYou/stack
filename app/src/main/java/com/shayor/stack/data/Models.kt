@@ -62,4 +62,9 @@ data class AppReport(
 ) {
     /** Libraries only; the framework itself is reported separately. */
     val libraryCount get() = hits.count { Catalog[it.id]?.category != Category.Framework }
+
+    /** The version markers as Maven coordinates, in the same form as any other package list. */
+    val moduleSet: PackageSet? by lazy {
+        modules.map { Package(coordinates(it.name), it.version) }.distinctBy { it.name }.ifEmpty { null }?.let { PackageSet(PackageKind.Maven, it) }
+    }
 }

@@ -38,6 +38,15 @@ object Line {
     const val Share = "M12 14.500V4.500M8 8.250L12 4.250L16 8.250M5 13v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V13"
     const val Box = "M12 4L19 8V16L12 20L5 16V8ZM5 8L12 12L19 8M12 12V20"
     const val Down = "M7.500 10L12 14.500L16.500 10"
+    const val Copy = "M10.500 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6a2.500 2.500 0 0 1 2.500-2.500M5 14.500V7.500A3 3 0 0 1 8 4.500H15"
+    const val Check = "M5.500 12.500L10 17L18.500 7.500"
+    const val Plus = "M12 6V18M6 12H18"
+    const val Minus = "M6 12H18"
+    const val Up = "M12 18V6.500M7 11L12 6L17 11"
+    const val DownArrow = "M12 6V17.500M7 13L12 18L17 13"
+    const val Compare = "M9.500 5H7.500A3 3 0 0 0 4.500 8V16A3 3 0 0 0 7.500 19H9.500M14.500 5H16.500A3 3 0 0 1 19.500 8V16A3 3 0 0 1 16.500 19H14.500M12 3.500V20.500"
+    const val File = "M13 4.500H8.500A2.500 2.500 0 0 0 6 7V17A2.500 2.500 0 0 0 8.500 19.500H15.500A2.500 2.500 0 0 0 18 17V9.500ZM13 4.500V9.500H18"
+    const val Export = "M12 5V15M8 11.250L12 15.250L16 11.250M5 15.500V16.500A3 3 0 0 0 8 19.500H16A3 3 0 0 0 19 16.500V15.500"
 
     /** Jetpack libraries have no marks of their own, so each gets a small drawing of what it does. */
     private val byId = mapOf(

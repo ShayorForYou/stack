@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shayor.stack.data.AppReport
 import com.shayor.stack.data.Catalog
+import com.shayor.stack.data.Found
 import com.shayor.stack.data.Tech
 import com.shayor.stack.ui.kit.AppIcon
 import com.shayor.stack.ui.kit.Label
@@ -57,11 +58,14 @@ fun ListRow(
 }
 
 @Composable
-fun AppRow(app: AppReport, modifier: Modifier = Modifier, value: String = "${app.libraryCount}", unit: String? = libs(app), onClick: () -> Unit) {
+fun AppRow(app: AppReport, modifier: Modifier = Modifier, value: String = "${app.libraryCount}", unit: String? = libs(app), found: Found? = null, onClick: () -> Unit) {
     ListRow(
         title = app.label, value = value, unit = unit, modifier = modifier, onClick = onClick,
         meta = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (found?.name != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label(found.name, Modifier.weight(1f, fill = false), Type.Meta)
+                Label(found.version ?: "Found inside", style = Type.Meta, color = if (found.version == null) Tone.Muted else Tone.GoldText)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(ago(app.updated), style = Type.Meta, color = Tone.Muted)
                 Label(Catalog[app.framework]?.name.orEmpty(), style = Type.Meta, color = frameworkInk(app.framework))
             }
@@ -85,6 +89,7 @@ fun frameworkInk(id: String) = if (Catalog.isNative(id)) Tone.BlueText else Tone
 private val dateFormat: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
 
 fun ago(millis: Long): String {
+    if (millis == 0L) return "From a file"
     val day = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
     return when (val days = ChronoUnit.DAYS.between(day, LocalDate.now())) {
         0L -> "Today"

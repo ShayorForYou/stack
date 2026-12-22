@@ -2,21 +2,15 @@ package com.shayor.stack.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
@@ -39,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.shayor.stack.StackState
 import com.shayor.stack.data.AppReport
 import com.shayor.stack.data.Category
+import com.shayor.stack.data.Search
 import com.shayor.stack.ui.AppRow
+import com.shayor.stack.ui.PackageRow
 import com.shayor.stack.ui.Screen
 import com.shayor.stack.ui.TechRow
 import com.shayor.stack.ui.bytes
@@ -65,16 +60,12 @@ fun AppsScreen(state: StackState, focusSearch: Boolean, open: (Screen) -> Unit, 
     var framework by rememberSaveable { mutableStateOf<String?>(null) }
     var order by rememberSaveable { mutableStateOf(Order.Recent) }
     val shown = remember(state.apps, query, framework, order) {
-        val q = query.trim()
-        order.sort(state.apps.filter {
-            (framework == null || it.framework == framework) &&
-                (q.isEmpty() || it.label.contains(q, true) || it.pkg.contains(q, true))
-        })
+        Search.apps(order.sort(state.apps.filter { framework == null || it.framework == framework }), query)
     }
     val intro = rememberIntro()
     Browse(
         title = "Apps", back = back, intro = intro, field = field,
-        hints = listOf("Search apps", "Search by package name"), focusSearch = focusSearch,
+        hints = listOf("Search apps and packages", "Try dio or room", "Try a package name"), focusSearch = focusSearch,
         resetKey = Triple(query, framework, order),
         chips = {
             FilterChip("All", state.apps.size, framework == null) { framework = null }
@@ -86,14 +77,15 @@ fun AppsScreen(state: StackState, focusSearch: Boolean, open: (Screen) -> Unit, 
             CyclePill(order.label, "Change order") { order = Order.entries[(order.ordinal + 1) % Order.entries.size] }
         },
     ) {
-        itemsIndexed(shown, key = { _, app -> app.pkg }) { i, app ->
+        itemsIndexed(shown, key = { _, it -> it.app.pkg }) { i, found ->
+            val app = found.app
             AppRow(
                 app, Modifier.animateItem(fadeOutSpec = null).enter(intro, 4 + i),
                 value = if (order == Order.Size) bytes(app.size.total) else "${app.libraryCount}",
-                unit = if (order == Order.Size) null else libs(app),
+                unit = if (order == Order.Size) null else libs(app), found = found,
             ) { open(Screen.App(app.pkg)) }
         }
-        if (shown.isEmpty()) item { EmptyNote("Nothing matches", "Try a shorter name or another framework.") }
+        if (shown.isEmpty()) item { EmptyNote("Nothing matches", "No app has this name, and none contains a library called that.") }
     }
 }
 
@@ -133,14 +125,15 @@ fun LibrariesScreen(state: StackState, open: (Screen) -> Unit, back: () -> Unit)
     }
 }
 
-/** Everything a framework's own package manager put into one app. */
+/** Every package in one app: the framework's own, or with [modules] the Java libraries that carry a version marker. */
 @Composable
-fun PackagesScreen(state: StackState, pkg: String, back: () -> Unit) {
-    val latest = state.apps.find { it.pkg == pkg }?.packages
+fun PackagesScreen(state: StackState, pkg: String, modules: Boolean, back: () -> Unit) {
+    val latest = state.find(pkg)?.let { if (modules) it.moduleSet else it.packages }
     val set = remember(latest) { latest } ?: return Missing(back)
     val field = rememberTextFieldState()
     val query = field.text.toString()
     var exactOnly by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(set, query, exactOnly) {
         val q = query.trim()
         set.items.filter { (!exactOnly || it.version != null) && (q.isEmpty() || it.name.contains(q, true)) }
@@ -159,13 +152,11 @@ fun PackagesScreen(state: StackState, pkg: String, back: () -> Unit) {
             Label(set.kind.note, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).enter(intro, 4), Type.Meta, Tone.Muted, TextAlign.Center, 3)
         }
         itemsIndexed(shown, key = { _, item -> "p-${item.name}" }) { i, item ->
-            Row(
-                Modifier.animateItem(fadeOutSpec = null).enter(intro, 5 + i).fillMaxWidth().height(42.dp).glass(Shapes.Tile, 0.9f).padding(horizontal = 14.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                Label(item.name, Modifier.weight(1f))
-                if (item.version != null) Label(item.version, style = Type.Meta.copy(fontSize = Type.Body.fontSize * 0.92f), color = Tone.GoldText)
-            }
+            PackageRow(
+                set.kind, item, open = opened == item.name, dimmed = opened != null && opened != item.name && shown.any { it.name == opened },
+                // Rows below an opening one are pushed by its height, so they need no placement animation of their own.
+                modifier = Modifier.animateItem(placementSpec = null, fadeOutSpec = null).enter(intro, 5 + i),
+            ) { opened = if (opened == item.name) null else item.name }
         }
         if (shown.isEmpty()) item { EmptyNote("Nothing matches", "Try a shorter name.") }
     }
@@ -188,22 +179,23 @@ private fun Browse(
     val autoFocus = remember { focusPending }
     LaunchedEffect(Unit) { focusPending = false }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(title, back, Modifier.enter(intro, 0))
-        SearchBar(field, hints, autoFocus, Modifier.padding(horizontal = 18.dp).padding(top = 6.dp).enter(intro, 1))
+    val bar = @Composable { TopBar(title, back, Modifier.enter(intro, 0)) }
+    val search = @Composable { SearchBar(field, hints, autoFocus, Modifier.padding(horizontal = 18.dp).padding(top = 6.dp).enter(intro, 1)) }
+    if (LocalWide.current) TwoPanes(
+        bar,
+        left = {
+            search()
+            FlowRow(Modifier.enter(intro, 2).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 8.dp), Arrangement.spacedBy(6.dp)) { chips() }
+        },
+        right = { ListPanel(Modifier.fillMaxSize().padding(end = 14.dp).enter(intro, 3, 40.dp), pill, list, items) },
+    ) else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        bar()
+        search()
         Row(
             Modifier.enter(intro, 2).padding(top = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             Arrangement.spacedBy(6.dp),
         ) { chips() }
         Spacer(Modifier.height(8.dp))
-        TitledPanel(Modifier.weight(1f).padding(horizontal = 14.dp).enter(intro, 3, 40.dp), pill) {
-            Box(Modifier.fillMaxSize().padding(top = 15.dp).imePadding().fadeEdges(top = 14.dp)) {
-                LazyColumn(
-                    Modifier.fillMaxWidth(), list,
-                    PaddingValues(12.dp, 14.dp, 12.dp, 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp), content = items,
-                )
-            }
-        }
+        ListPanel(Modifier.weight(1f).padding(horizontal = 14.dp).enter(intro, 3, 40.dp), pill, list, items)
     }
 }

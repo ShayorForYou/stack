@@ -4,7 +4,7 @@
 #   tools/store_images.sh            # uses Playwright's headless shell, Chrome, Brave or Chromium
 #   CHROME=/path/to/browser tools/store_images.sh
 #
-# Writes, in docs/images/store/: 01-home.png … 07-library.png (captioned, 1080×1920, in listing order) and
+# Writes, in docs/images/store/: 01-home.png … 08-dark.png (captioned, 1080×1920, in listing order) and
 # feature-graphic.png (1024×500). The layout lives in tools/store_images.html. The plain screenshots have the
 # status bar cropped off and are 820 px wide.
 set -euo pipefail
@@ -38,11 +38,12 @@ while IFS='|' read -r name shot title subtitle; do
   render 1080,1920 "$out/$name.png" "$page?shot=$shot&title=$(enc "$title")&subtitle=$(enc "$subtitle")"
 done <<'SHOTS'
 01-home|home|Your phone, decoded|Every app and what it's built with
-02-apps|apps|Every app, sorted|Search, filter by framework, reorder
-03-app|app|Look inside an app|Size, libraries and versions
-04-packages|packages|Down to the package|Dart, npm, Cordova, .NET and more
+02-app|app|Look inside an app|Size, libraries and versions
+03-packages|packages|Down to the package|Tap one to copy it or open its page
+04-changes|changes|What did it change?|Libraries that moved in an update
 05-updates|updates|See what's moving|Native and cross-platform updates
-06-libraries|libraries|The libraries you carry|Ranked by how many apps use them
-07-library|library|Who uses what|Every app that includes a library
+06-compare|compare|Side by side|Compare any two apps
+07-libraries|libraries|The libraries you carry|Ranked by how many apps use them
+08-dark|dark|Easy at night|Light, dark or automatic
 SHOTS
 render 1024,500 "$out/feature-graphic.png" "$page?feature=1"

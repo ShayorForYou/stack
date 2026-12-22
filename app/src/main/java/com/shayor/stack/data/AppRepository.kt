@@ -23,26 +23,31 @@ data class ScanUpdate(
     /** Apps whose files the system would not let us read. */
     val skipped: Int,
     val finished: Boolean,
+    /** What past updates changed, newest first. */
+    val history: List<AppUpdate> = emptyList(),
 )
 
 class AppRepository(private val context: Context) {
     private val pm: PackageManager = context.packageManager
     private val cache = ReportCache(File(context.filesDir, "reports.bin"))
+    private val updates = UpdateHistory(File(context.filesDir, "history.bin"))
     private val analyzer by lazy { ApkAnalyzer() }
+    val opener by lazy { ApkOpener(context, analyzer) }
 
-    /** Emits cached apps at once, then one update per freshly read app. [fresh] ignores the cache. */
+    /** Emits cached apps at once, then one update per freshly read app. [fresh] reads every app again. */
     fun scan(fresh: Boolean): Flow<ScanUpdate> = channelFlow {
         val packages = launchable()
-        val cached = if (fresh) emptyMap() else cache.load().associateBy { it.pkg }
+        val known = cache.load().associateBy { it.pkg } // even a fresh scan needs these, to see what updates changed
+        val history = updates.load()
         val reports = LinkedHashMap<String, AppReport>()
         val pending = ArrayList<PackageInfo>()
         packages.forEach { info ->
-            val hit = cached[info.packageName]
-            if (hit != null && hit.updated == info.lastUpdateTime) reports[hit.pkg] = hit else pending += info
+            val hit = known[info.packageName]
+            if (!fresh && hit != null && hit.updated == info.lastUpdateTime) reports[hit.pkg] = hit else pending += info
         }
         val total = packages.size
         var skipped = 0
-        send(ScanUpdate(reports.values.toList(), reports.size, total, null, 0, false))
+        send(ScanUpdate(reports.values.toList(), reports.size, total, null, 0, false, history))
 
         val gate = Semaphore(PARALLEL) // each worker may hold a whole dex file in memory
         val lock = Any()
@@ -52,16 +57,22 @@ class AppRepository(private val context: Context) {
                     val report = read(info)
                     val update = synchronized(lock) {
                         if (report != null) reports[report.pkg] = report else skipped++
-                        ScanUpdate(reports.values.toList(), reports.size + skipped, total, report?.label, skipped, false)
+                        ScanUpdate(reports.values.toList(), reports.size + skipped, total, report?.label, skipped, false, history)
                     }
                     send(update)
                 }
             }
         }
         jobs.forEach { it.join() }
+        val news = pending.mapNotNull { info ->
+            val old = known[info.packageName] ?: return@mapNotNull null
+            reports[info.packageName]?.let { AppUpdate.between(old, it) }
+        }
         val all = reports.values.toList()
-        if (pending.isNotEmpty() || cached.size != all.size) cache.save(all)
-        send(ScanUpdate(all, total, total, null, skipped, true))
+        // The history goes first: if we are stopped in between, the old reports are still there to compare with.
+        val merged = updates.add(history, news)
+        if (pending.isNotEmpty() || known.size != all.size) cache.save(all)
+        send(ScanUpdate(all, total, total, null, skipped, true, merged))
     }.flowOn(Dispatchers.IO)
 
     private fun launchable(): List<PackageInfo> =
@@ -115,8 +126,8 @@ class AppRepository(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TRUSTED_URL = "android.support.customtabs.trusted.DEFAULT_URL"
-        const val PARALLEL = 3
+    companion object {
+        internal const val TRUSTED_URL = "android.support.customtabs.trusted.DEFAULT_URL"
+        private const val PARALLEL = 3
     }
 }

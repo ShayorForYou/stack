@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -27,10 +28,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 private const val ICON_PX = 168
 private val icons = LruCache<String, ImageBitmap>(160)
 private val iconLoader = Dispatchers.IO.limitedParallelism(2)
+
+/** Icons of opened files. Their APK is gone once it has been read, so these cannot be loaded again. */
+private val keptIcons = ConcurrentHashMap<String, ImageBitmap>()
+
+fun keepIcon(key: String, drawable: Drawable) {
+    keptIcons[key] = draw(drawable)
+}
 
 /** Renders adaptive icons without the launcher's mask, so every icon can wear the same squircle. */
 private fun render(pm: PackageManager, pkg: String): ImageBitmap? {
@@ -39,6 +48,10 @@ private fun render(pm: PackageManager, pkg: String): ImageBitmap? {
     } catch (_: PackageManager.NameNotFoundException) {
         return null
     }
+    return draw(drawable)
+}
+
+private fun draw(drawable: Drawable): ImageBitmap {
     val bitmap = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     if (drawable is AdaptiveIconDrawable) {
@@ -57,7 +70,7 @@ private fun render(pm: PackageManager, pkg: String): ImageBitmap? {
 @Composable
 fun AppIcon(pkg: String, modifier: Modifier = Modifier, size: Dp = 38.dp) {
     val pm = LocalContext.current.packageManager
-    var icon by remember(pkg) { mutableStateOf(icons[pkg]) }
+    var icon by remember(pkg) { mutableStateOf(keptIcons[pkg] ?: icons[pkg]) }
     val shown = remember(pkg) { Animatable(if (icon == null) 0f else 1f) }
     LaunchedEffect(pkg) {
         if (icon == null) {

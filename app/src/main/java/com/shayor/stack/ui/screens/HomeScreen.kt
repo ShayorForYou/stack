@@ -1,7 +1,15 @@
 package com.shayor.stack.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,52 +28,145 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.shayor.stack.StackState
+import com.shayor.stack.data.AppReport
+import com.shayor.stack.data.ExportFormat
 import com.shayor.stack.data.Stats
 import com.shayor.stack.data.Tech
 import com.shayor.stack.data.Timeline
 import com.shayor.stack.ui.AppRow
 import com.shayor.stack.ui.Screen
+import com.shayor.stack.ui.Tick
 import com.shayor.stack.ui.kit.*
 import com.shayor.stack.ui.shared
+import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 @Composable
-fun HomeScreen(state: StackState, open: (Screen) -> Unit, rescan: () -> Unit) {
+fun HomeScreen(
+    state: StackState, open: (Screen) -> Unit, rescan: () -> Unit, choose: () -> Unit, export: (Uri, ExportFormat, (Boolean) -> Unit) -> Unit,
+) {
     val intro = rememberIntro()
     val recent = remember(state.apps) { state.apps.sortedByDescending { it.updated }.take(6) }
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val search = { open(Screen.Apps(focusSearch = true)) }
+    if (LocalWide.current) return TwoPanes(
+        left = {
+            Column(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(16.dp)) {
+                Hero(state, search, Modifier.enter(intro, 0))
+                Actions(state.scanning, open, rescan, Modifier.enter(intro, 2))
+                Tools(state.apps.isNotEmpty(), choose, export, Modifier.enter(intro, 3))
+            }
+        },
+        right = {
+            Column(Modifier.fillMaxSize().fadeEdges(top = 8.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = 8.dp, bottom = 16.dp, end = 14.dp)) {
+                YourStack(state, recent, intro, open)
+            }
+        },
+    )
     Column(
         Modifier.fillMaxSize().fadeEdges(top = statusBar + 4.dp).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 20.dp),
     ) {
-        Hero(state, { open(Screen.Apps(focusSearch = true)) }, Modifier.enter(intro, 0))
+        Hero(state, search, Modifier.enter(intro, 0))
         Spacer(Modifier.height(16.dp))
         Actions(state.scanning, open, rescan, Modifier.enter(intro, 2))
         Spacer(Modifier.height(16.dp))
-        TitledPanel(Modifier.enter(intro, 4), pill = { Pill("Your stack") }) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-                Overview(state, intro, open)
-                Spacer(Modifier.height(2.dp))
-                recent.forEachIndexed { i, app ->
-                    key(app.pkg) { AppRow(app, Modifier.enter(intro, 7 + i)) { open(Screen.App(app.pkg)) } }
-                }
-                if (recent.isEmpty()) {
-                    if (state.scanning) repeat(4) { Placeholder(Modifier.enter(intro, 7 + it)) }
-                    else EmptyNote("No apps to show", "Install an app with a launcher icon and scan again.")
-                }
+        YourStack(state, recent, intro, open)
+        Spacer(Modifier.height(16.dp))
+        Tools(state.apps.isNotEmpty(), choose, export, Modifier.enter(intro, 11))
+    }
+}
+
+@Composable
+private fun YourStack(state: StackState, recent: List<AppReport>, intro: Intro, open: (Screen) -> Unit) {
+    TitledPanel(Modifier.enter(intro, 4), pill = { Pill("Your stack") }) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Overview(state, intro, open)
+            Spacer(Modifier.height(2.dp))
+            recent.forEachIndexed { i, app ->
+                key(app.pkg) { AppRow(app, Modifier.enter(intro, 7 + i)) { open(Screen.App(app.pkg)) } }
+            }
+            if (recent.isEmpty()) {
+                if (state.scanning) repeat(4) { Placeholder(Modifier.enter(intro, 7 + it)) }
+                else EmptyNote("No apps to show", "Install an app with a launcher icon and scan again.")
             }
         }
+    }
+}
+
+/** Opening a file and exporting. The choice of format takes the place of the buttons instead of covering the page. */
+@Composable
+private fun Tools(ready: Boolean, choose: () -> Unit, export: (Uri, ExportFormat, (Boolean) -> Unit) -> Unit, modifier: Modifier) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(result) {
+        if (result != null) {
+            delay(2400)
+            result = null
+        }
+    }
+    val savers = ExportFormat.entries.associateWith { format ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri ->
+            if (uri != null) export(uri, format) { result = it }
+        }
+    }
+    AnimatedContent(choosing, modifier.fillMaxWidth(), transitionSpec = {
+        (fadeIn(tween(260, 60)) + scaleIn(tween(420, easing = Motion.Out), 0.94f)) togetherWith fadeOut(tween(120))
+    }, label = "tools") { formats ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            if (formats) {
+                ExportFormat.entries.forEach { format ->
+                    Tool(format.label, Modifier.weight(1f)) {
+                        choosing = false
+                        savers.getValue(format).launch("stack-${LocalDate.now()}.${format.extension}")
+                    }
+                }
+                Box(
+                    Modifier.size(46.dp).pressable(Shapes.Pill, depth = 0.9f) { choosing = false }.glass(Shapes.Pill).semantics { contentDescription = "Cancel export" },
+                    Alignment.Center,
+                ) { Glyph(Line.Close, size = 15.dp) }
+            } else {
+                Tool("Open an APK", Modifier.weight(1f), { Glyph(Line.File, size = 15.dp) }, onClick = choose)
+                Tool(
+                    when (result) {
+                        true -> "Saved"
+                        false -> "Not saved"
+                        null -> "Export"
+                    },
+                    Modifier.weight(1f), { Tick(result == true, Line.Export) }, ready,
+                ) { choosing = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tool(text: String, modifier: Modifier, icon: @Composable () -> Unit = {}, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        modifier.pressable(Shapes.Pill, enabled = enabled, onClick = onClick).semantics { liveRegion = LiveRegionMode.Polite }.height(46.dp).glass(Shapes.Pill),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        icon()
+        RollingLabel(text, Type.Body.copy(fontSize = Type.Body.fontSize * 0.94f))
     }
 }
 
@@ -79,14 +180,15 @@ private fun Hero(state: StackState, search: () -> Unit, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                val greeting = remember {
+                val greeting = remember(Tone.dark) {
                     buildAnnotatedString {
                         append("Stack ")
                         withStyle(SpanStyle(color = Tone.Muted)) { append("What your\napps are made of") }
                     }
                 }
-                androidx.compose.foundation.text.BasicText(greeting, Modifier.weight(1f).padding(start = 2.dp).semantics { heading() }, style = Type.Body)
+                androidx.compose.foundation.text.BasicText(greeting, Modifier.weight(1f).padding(start = 2.dp).semantics { heading() }, style = Type.Body.copy(color = Tone.Ink))
                 IconButton(Line.Search, "Search apps", onClick = search)
+                ThemeButton()
                 Mark(state.scanning)
             }
             Spacer(Modifier.height(20.dp))
@@ -98,8 +200,10 @@ private fun Hero(state: StackState, search: () -> Unit, modifier: Modifier) {
                 },
             )
             Spacer(Modifier.height(4.dp))
-            RollingNumber(state.apps.size)
-            Label(if (state.apps.size == 1) "app analysed" else "apps analysed", style = Type.Meta, color = Tone.Muted)
+            Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                RollingNumber(state.apps.size)
+                Label(if (state.apps.size == 1) "app analysed" else "apps analysed", style = Type.Meta, color = Tone.Muted)
+            }
             Spacer(Modifier.height(24.dp))
         }
         Pill("Libraries found", Modifier.align(Alignment.BottomCenter), strong = "${state.stats.libraries.size}")

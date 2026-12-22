@@ -1,6 +1,8 @@
 package com.shayor.stack.ui
 
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -21,7 +23,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,14 +42,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.shayor.stack.StackViewModel
 import com.shayor.stack.ui.kit.Backdrop
+import com.shayor.stack.ui.kit.LocalWide
 import com.shayor.stack.ui.kit.Moods
 import com.shayor.stack.ui.kit.Motion
+import com.shayor.stack.ui.kit.ThemeHost
+import com.shayor.stack.ui.kit.ThemeMode
+import com.shayor.stack.ui.kit.isWide
 import com.shayor.stack.ui.screens.ActivityScreen
 import com.shayor.stack.ui.screens.AppScreen
 import com.shayor.stack.ui.screens.AppsScreen
+import com.shayor.stack.ui.screens.CompareScreen
+import com.shayor.stack.ui.screens.FileScreen
 import com.shayor.stack.ui.screens.HomeScreen
 import com.shayor.stack.ui.screens.LibrariesScreen
 import com.shayor.stack.ui.screens.PackagesScreen
@@ -67,9 +82,16 @@ fun Modifier.shared(key: String): Modifier = composed {
     }
 }
 
+@Composable
+fun StackApp(model: StackViewModel, theme: () -> ThemeMode, onTheme: (ThemeMode) -> Unit) = ThemeHost(theme, onTheme) {
+    val window = LocalWindowInfo.current.containerSize
+    val wide = with(LocalDensity.current) { isWide(window.width.toDp(), window.height.toDp()) }
+    CompositionLocalProvider(LocalWide provides wide) { Screens(model) }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalTransitionApi::class)
 @Composable
-fun StackApp(model: StackViewModel) {
+private fun Screens(model: StackViewModel) {
     val navigator = model.navigator
     val top = navigator.top
     val seek = remember { SeekableTransitionState(top) }
@@ -111,11 +133,13 @@ fun StackApp(model: StackViewModel) {
         known += open
     }
 
+    LaunchedEffect(top.screen) { if (top.screen != Screen.File) model.cancelOpening() }
+
     val mood = when (transition.targetState.screen) {
         Screen.Home -> Moods.Home
-        is Screen.Apps, is Screen.Packages, Screen.Libraries -> Moods.Browse
+        is Screen.Apps, is Screen.Packages, Screen.Libraries, Screen.File -> Moods.Browse
         Screen.Activity -> Moods.Activity
-        is Screen.App, is Screen.Technology -> Moods.Detail
+        is Screen.App, is Screen.Technology, is Screen.Compare -> Moods.Detail
     }
     Box(Modifier.fillMaxSize()) {
         Backdrop(mood, model.state.scanning)
@@ -124,7 +148,7 @@ fun StackApp(model: StackViewModel) {
                 transition.AnimatedContent(
                     contentKey = { it.key },
                     transitionSpec = {
-                        val forward = targetState.depth > initialState.depth
+                        val forward = targetState.depth >= initialState.depth
                         val enter = fadeIn(tween(340, 70)) + scaleIn(tween(480, easing = Motion.Out), if (forward) 0.93f else 1.05f)
                         val exit = fadeOut(tween(170)) + scaleOut(tween(480, easing = Motion.Out), if (forward) 1.05f else 0.93f)
                         enter togetherWith exit using null
@@ -132,8 +156,8 @@ fun StackApp(model: StackViewModel) {
                 ) { destination ->
                     CompositionLocalProvider(LocalPage provides this) {
                         saved.SaveableStateProvider(destination.key) {
-                            Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
-                                Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight()) {
+                            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), Alignment.TopCenter) {
+                                Box(Modifier.widthIn(max = if (LocalWide.current) 1080.dp else 520.dp).fillMaxWidth().fillMaxHeight()) {
                                     Page(destination.screen, model)
                                 }
                             }
@@ -150,13 +174,18 @@ private fun Page(screen: Screen, model: StackViewModel) {
     val state = model.state
     val open = model.navigator::open
     val back = model.navigator::back
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::openFile) }
+    // File managers disagree on the type of .apks and .xapk files, so every file can be picked.
+    val choose = { pick.launch(arrayOf("*/*")) }
     when (screen) {
-        Screen.Home -> HomeScreen(state, open, model::rescan)
+        Screen.Home -> HomeScreen(state, open, model::rescan, choose, model::export)
+        Screen.File -> FileScreen(state.opening, choose, back)
+        is Screen.Compare -> CompareScreen(state, screen.first, screen.second, open, back)
         is Screen.Apps -> AppsScreen(state, screen.focusSearch, open, back)
         Screen.Libraries -> LibrariesScreen(state, open, back)
         Screen.Activity -> ActivityScreen(state, open, back)
         is Screen.App -> AppScreen(state, screen.pkg, open, back)
-        is Screen.Packages -> PackagesScreen(state, screen.pkg, back)
+        is Screen.Packages -> PackagesScreen(state, screen.pkg, screen.modules, back)
         is Screen.Technology -> TechScreen(state, screen.id, open, back)
     }
 }
