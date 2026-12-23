@@ -23,7 +23,7 @@ See what the apps on your Android phone are made of. Stack reads each installed 
 </p>
 <p align="center">
   <img src="docs/images/store/05-updates.png" width="190" alt="See what's moving: a chart of native and cross-platform app updates by day, and what they changed" />
-  <img src="docs/images/store/06-compare.png" width="190" alt="Side by side: Clock You and Calendar compared by size and shared libraries" />
+  <img src="docs/images/store/06-compare.png" width="190" alt="Side by side: Firefox and Chrome compared by size and shared libraries" />
   <img src="docs/images/store/07-libraries.png" width="190" alt="The libraries you carry: libraries ranked by how many apps use them" />
   <img src="docs/images/store/08-dark.png" width="190" alt="Easy at night: the home screen in the dark theme" />
 </p>

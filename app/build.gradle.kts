@@ -14,8 +14,8 @@ android {
         applicationId = "com.shayor.stack"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.2.0"
+        versionCode = 3
+        versionName = "1.2.1"
     }
 
     // CI passes the repository secrets in under the same names (see .github/workflows/ci.yml).
