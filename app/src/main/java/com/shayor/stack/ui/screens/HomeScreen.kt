@@ -39,12 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.shayor.stack.StackState
 import com.shayor.stack.data.AppReport
@@ -71,7 +67,8 @@ fun HomeScreen(
     if (LocalWide.current) return TwoPanes(
         left = {
             Column(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(16.dp)) {
-                Hero(state, search, Modifier.enter(intro, 0))
+                Brand(state.scanning, Modifier.padding(start = 6.dp).enter(intro, 0))
+                Hero(state, search, Modifier.enter(intro, 1))
                 Actions(state.scanning, open, rescan, Modifier.enter(intro, 2))
                 Tools(state.apps.isNotEmpty(), choose, export, Modifier.enter(intro, 3))
             }
@@ -84,9 +81,11 @@ fun HomeScreen(
     )
     Column(
         Modifier.fillMaxSize().fadeEdges(top = statusBar + 4.dp).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 20.dp),
+            .padding(horizontal = 14.dp).padding(top = 12.dp, bottom = 20.dp),
     ) {
-        Hero(state, search, Modifier.enter(intro, 0))
+        Brand(state.scanning, Modifier.padding(start = 6.dp).enter(intro, 0))
+        Spacer(Modifier.height(14.dp))
+        Hero(state, search, Modifier.enter(intro, 1))
         Spacer(Modifier.height(16.dp))
         Actions(state.scanning, open, rescan, Modifier.enter(intro, 2))
         Spacer(Modifier.height(16.dp))
@@ -180,16 +179,9 @@ private fun Hero(state: StackState, search: () -> Unit, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                val greeting = remember(Tone.dark) {
-                    buildAnnotatedString {
-                        append("Stack ")
-                        withStyle(SpanStyle(color = Tone.Muted)) { append("What your\napps are made of") }
-                    }
-                }
-                androidx.compose.foundation.text.BasicText(greeting, Modifier.weight(1f).padding(start = 2.dp).semantics { heading() }, style = Type.Body.copy(color = Tone.Ink))
+                Label("What your\napps are made of", Modifier.weight(1f).padding(start = 2.dp), color = Tone.Muted, maxLines = 2)
                 IconButton(Line.Search, "Search apps", onClick = search)
                 ThemeButton()
-                Mark(state.scanning)
             }
             Spacer(Modifier.height(20.dp))
             GoldChip(

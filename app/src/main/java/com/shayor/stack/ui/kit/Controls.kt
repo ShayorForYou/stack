@@ -98,7 +98,8 @@ fun Mark(busy: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp) {
         }
         wave.snapTo(0f)
     }
-    Canvas(modifier.size(size).tile(Shapes.Tile, Tone.Ink)) {
+    val shape = remember(size) { Squircle(size * (14f / 44f)) }
+    Canvas(modifier.size(size).tile(shape, Tone.Ink, lift = size * (10f / 44f))) {
         val u = this.size.width / 44f
         fun lift(i: Int): Float {
             val t = ((wave.value - i * 0.14f) / 0.55f).coerceIn(0f, 1f)
@@ -115,6 +116,15 @@ fun Mark(busy: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     }
 }
 
+/** The mark and the name side by side, directly on the backdrop. */
+@Composable
+fun Brand(busy: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Mark(busy, size = 32.dp)
+        Label("Stack", style = Type.Brand)
+    }
+}
+
 private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.translate2(
     x: Float, y: Float, block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ) {
@@ -124,7 +134,7 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.translate2(
 }
 
 @Composable
-fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = { Mark(false) }) {
+fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     Box(modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp)) {
         IconButton(Line.Back, "Back", Modifier.align(Alignment.CenterStart), onBack)
         Label(

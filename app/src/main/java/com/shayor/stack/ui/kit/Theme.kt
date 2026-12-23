@@ -109,6 +109,7 @@ private fun type(size: Float, weight: Int = 400, tracking: Float = 0f, line: Flo
 /** Sizes and weights only. Colour is added where the text is drawn, so it can follow the theme. */
 object Type {
     val Hero = type(50f, 400, -0.035f, 1.1f)
+    val Brand = type(22f, 500, -0.025f, 1.1f)
     val Large = type(17f, 400, -0.01f)
     val Title = type(14f)
     val Body = type(13f)
